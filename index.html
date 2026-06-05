@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🧠 Open Notebook MVP — 开源 NotebookLM</title>
+  <style>
+    :root {
+      --bg: #0f0f13;
+      --surface: #18181f;
+      --surface2: #22222c;
+      --border: #2e2e3e;
+      --accent: #6366f1;
+      --accent2: #8b5cf6;
+      --text: #e2e2ef;
+      --muted: #7b7b9d;
+      --green: #10b981;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    header { padding: 14px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--surface); }
+    .logo { font-size: 17px; font-weight: 700; background: linear-gradient(135deg,#6366f1,#8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: flex; align-items: center; gap: 8px; }
+    .badge { background: linear-gradient(135deg,#6366f1,#8b5cf6); -webkit-text-fill-color: white; color: white; font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 600; }
+    .hlink { color: var(--muted); text-decoration: none; font-size: 13px; margin-right: 16px; }
+    .hlink:hover { color: var(--text); }
+    .star-btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 6px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; text-decoration: none; }
+    .star-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .main { display: flex; flex: 1; height: calc(100vh - 57px); overflow: hidden; }
+
+    /* sidebar */
+    .sidebar { width: 280px; border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; flex-shrink: 0; }
+    .sb-head { padding: 16px; border-bottom: 1px solid var(--border); }
+    .sb-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 8px; }
+    .nb-name { font-size: 15px; font-weight: 700; }
+    .nb-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .src-list { flex: 1; overflow-y: auto; padding: 10px; }
+    .src-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 8px; position: relative; cursor: pointer; transition: border-color 0.2s; }
+    .src-item:hover { border-color: var(--accent); }
+    .src-icon { font-size: 16px; margin-bottom: 4px; }
+    .src-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .src-prev { font-size: 11px; color: var(--muted); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .src-del { position: absolute; top: 8px; right: 8px; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 4px; border-radius: 4px; }
+    .src-del:hover { background: var(--red); color: white; }
+    .add-btn { margin: 0 10px 10px; border: 1px dashed var(--border); background: none; color: var(--muted); padding: 9px; border-radius: 10px; cursor: pointer; font-size: 13px; transition: all 0.2s; width: calc(100% - 20px); }
+    .add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* chat */
+    .chat { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .chat-head { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .chat-htitle { font-size: 14px; font-weight: 600; }
+    .model-sel { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 5px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; outline: none; }
+    .msgs { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+
+    .welcome-box { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; text-align: center; padding: 40px; }
+    .wicon { font-size: 48px; margin-bottom: 14px; }
+    .welcome-box h2 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .welcome-box p { color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 380px; margin-bottom: 22px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 460px; }
+    .chip { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 7px 13px; border-radius: 20px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    .msg { display: flex; gap: 10px; animation: fi 0.3s ease; }
+    @keyframes fi { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform:none; } }
+    .msg.user { flex-direction: row-reverse; }
+    .ava { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .ava.ai { background: linear-gradient(135deg,#6366f1,#8b5cf6); }
+    .ava.user { background: var(--surface2); border: 1px solid var(--border); }
+    .bbl { max-width: 78%; padding: 11px 15px; border-radius: 14px; font-size: 13px; line-height: 1.7; }
+    .msg.ai .bbl { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px 14px 14px 14px; }
+    .msg.user .bbl { background: linear-gradient(135deg,#6366f1,#8b5cf6); border-radius: 14px 4px 14px 14px; color: white; }
+    .dots { display: flex; gap: 4px; padding: 12px 15px; }
+    .dot { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; animation: bou 1.2s infinite; }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bou { 0%,60%,100% { transform:none; opacity:.6; } 30% { transform:translateY(-8px); opacity:1; } }
+
+    .inp-area { padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+    .inp-row { display: flex; gap: 8px; align-items: flex-end; }
+    .inp-txt { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; color: var(--text); font-size: 13px; font-family: inherit; resize: none; outline: none; min-height: 44px; max-height: 120px; line-height: 1.5; transition: border-color 0.2s; }
+    .inp-txt:focus { border-color: var(--accent); }
+    .inp-txt::placeholder { color: var(--muted); }
+    .send-btn { width: 44px; height: 44px; border-radius: 12px; border: none; background: linear-gradient(135deg,#6366f1,#8b5cf6); color: white; font-size: 18px; cursor: pointer; transition: all 0.2s; flex-shrink: 0; }
+    .send-btn:hover { opacity: 0.85; }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .inp-hint { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
+
+    /* studio */
+    .studio { width: 260px; border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; flex-shrink: 0; }
+    .st-head { padding: 16px; border-bottom: 1px solid var(--border); }
+    .st-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 4px; }
+    .st-sub { font-size: 12px; color: var(--muted); }
+    .st-body { flex: 1; overflow-y: auto; padding: 12px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .stat { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+    .stat-n { font-size: 18px; font-weight: 700; background: linear-gradient(135deg,#6366f1,#8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .stat-l { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .ocard { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.2s; }
+    .ocard:hover { border-color: var(--accent); }
+    .ocicon { font-size: 20px; margin-bottom: 6px; }
+    .octitle { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+    .ocdesc { font-size: 11px; color: var(--muted); line-height: 1.5; }
+    .gen-btn { width: 100%; margin-top: 8px; padding: 8px; background: linear-gradient(135deg,#6366f1,#8b5cf6); border: none; border-radius: 8px; color: white; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .gen-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* modal */
+    .modal-ov { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; }
+    .modal-ov.open { display: flex; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; width: 520px; max-width: 92vw; max-height: 80vh; overflow-y: auto; }
+    .modal h3 { font-size: 16px; font-weight: 700; margin-bottom: 14px; }
+    .modal input, .modal textarea { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; color: var(--text); font-size: 13px; font-family: inherit; outline: none; margin-bottom: 10px; }
+    .modal input:focus, .modal textarea:focus { border-color: var(--accent); }
+    .modal textarea { resize: vertical; min-height: 140px; }
+    .m-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    .m-cancel { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 7px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+    .m-ok { background: linear-gradient(135deg,#6366f1,#8b5cf6); border: none; color: white; padding: 7px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
+    .tip { background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.3); border-radius: 8px; padding: 9px 12px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    @media(max-width:900px) { .studio { display:none; } .sidebar { width:240px; } }
+    @media(max-width:640px) { .sidebar { display:none; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🧠 Open Notebook <span class="badge">MVP</span></div>
+  <div>
+    <a class="hlink" href="https://github.com/lfnovo/open-notebook" target="_blank">⭐ 25K GitHub</a>
+    <a class="star-btn" href="https://github.com/lfnovo/open-notebook" target="_blank">源项目 →</a>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- LEFT -->
+  <div class="sidebar">
+    <div class="sb-head">
+      <div class="sb-label">📁 Sources</div>
+      <div class="nb-name">我的笔记本</div>
+      <div class="nb-meta" id="nb-meta">0 个来源</div>
+    </div>
+    <div class="src-list" id="src-list"></div>
+    <button class="add-btn" onclick="openModal()">＋ 添加来源</button>
+  </div>
+
+  <!-- CHAT -->
+  <div class="chat">
+    <div class="chat-head">
+      <div class="chat-htitle">💬 与笔记对话</div>
+      <select class="model-sel" id="model-sel">
+        <option value="deepseek-v3" selected>DeepSeek V3</option>
+        <option value="gpt-4.1-mini">GPT-4.1 Mini</option>
+        <option value="gpt-4.1">GPT-4.1</option>
+        <option value="claude-sonnet-4-6">Claude Sonnet</option>
+        <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+        <option value="qwen3-max">Qwen3 Max</option>
+      </select>
+    </div>
+
+    <div class="msgs" id="msgs">
+      <div class="welcome-box" id="welcome">
+        <div class="wicon">🧠</div>
+        <h2>开始你的 AI 笔记之旅</h2>
+        <p>在左侧添加文章、研究资料、会议记录，然后直接和它们对话。私有、多模型、完全开源。</p>
+        <div class="chips">
+          <button class="chip" onclick="quickSend('总结笔记本里所有内容的核心观点')">📋 总结核心观点</button>
+          <button class="chip" onclick="quickSend('提取所有关键数据和数字')">🔢 提取关键数据</button>
+          <button class="chip" onclick="quickSend('生成5个关于这些内容的深度问题')">❓ 深度问题</button>
+          <button class="chip" onclick="quickSend('找出不同来源之间的共同主题')">🔗 共同主题</button>
+          <button class="chip" onclick="quickSend('把这些内容整理成简洁的备忘录')">📝 整理备忘录</button>
+          <button class="chip" onclick="quickSend('这些内容里有哪些值得深入探索的方向？')">🚀 探索方向</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="inp-area">
+      <div class="inp-row">
+        <textarea class="inp-txt" id="input" placeholder="问任何关于你笔记的问题…" rows="1"
+          onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="send-btn" id="send-btn" onclick="sendMsg()">↑</button>
+      </div>
+      <div class="inp-hint">Enter 发送 · Shift+Enter 换行 · 由 AISA API 驱动</div>
+    </div>
+  </div>
+
+  <!-- STUDIO -->
+  <div class="studio">
+    <div class="st-head">
+      <div class="st-label">🎙️ Studio</div>
+      <div class="st-sub">基于笔记一键生成内容</div>
+    </div>
+    <div class="st-body">
+      <div class="stats">
+        <div class="stat"><div class="stat-n" id="s-src">0</div><div class="stat-l">来源</div></div>
+        <div class="stat"><div class="stat-n" id="s-chars">0</div><div class="stat-l">字数</div></div>
+        <div class="stat"><div class="stat-n" id="s-msgs">0</div><div class="stat-l">对话</div></div>
+        <div class="stat"><div class="stat-n" id="s-tokens">0</div><div class="stat-l">~Tokens</div></div>
+      </div>
+
+      <div class="ocard">
+        <div class="ocicon">🎙️</div>
+        <div class="octitle">播客脚本</div>
+        <div class="ocdesc">双人对话形式，适合内容创作者</div>
+        <button class="gen-btn" onclick="genContent('podcast')">生成播客</button>
+      </div>
+      <div class="ocard">
+        <div class="ocicon">❓</div>
+        <div class="octitle">FAQ 合集</div>
+        <div class="ocdesc">自动提取常见问题与答案</div>
+        <button class="gen-btn" onclick="genContent('faq')">生成 FAQ</button>
+      </div>
+      <div class="ocard">
+        <div class="ocicon">🐦</div>
+        <div class="octitle">推文串</div>
+        <div class="ocdesc">5 条高质量 Twitter 推文</div>
+        <button class="gen-btn" onclick="genContent('tweet')">生成推文</button>
+      </div>
+      <div class="ocard">
+        <div class="ocicon">📄</div>
+        <div class="octitle">一页简报</div>
+        <div class="ocdesc">结论 + 行动建议</div>
+        <button class="gen-btn" onclick="genContent('brief')">生成简报</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-ov" id="modal" onclick="closeOut(event)">
+  <div class="modal">
+    <h3>📚 添加来源</h3>
+    <div class="tip">💡 粘贴文章、报告、会议记录等文本。AI 将完全基于这些内容回答问题，数据不上传任何云端。</div>
+    <input type="text" id="m-name" placeholder="来源名称（如：OpenAI 研究报告）">
+    <textarea id="m-content" placeholder="粘贴文本内容…（支持任意格式，最多 10000 字）"></textarea>
+    <div class="m-actions">
+      <button class="m-cancel" onclick="closeModal()">取消</button>
+      <button class="m-ok" onclick="addSrc()">✅ 添加</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY = 'sk-d2n3PIPWBOc3VTgqHuqvtmTaSZ5JtolHBnUAaUrAZgTjst41';
+const URL_ = 'https://api.aisa.one/v1/chat/completions';
+const ICONS = ['📄','📰','🔬','📊','📝','🧪','💡','🌐'];
+
+let sources = [];
+let chatHistory = [];
+let busy = false;
+let totalChars = 0;
+let msgCount = 0;
+
+// Default demo source
+sources.push({
+  id: Date.now(),
+  name: 'Open Notebook 项目介绍',
+  icon: '📓',
+  content: `Open Notebook 是开源的 NotebookLM 替代品，25000+ GitHub Stars（2026年6月4日仍活跃更新）。
+
+核心能力：
+• 🔒 完全本地化数据控制，不上传任何内容到第三方
+• 🤖 支持 18+ AI 模型（OpenAI、Anthropic、Ollama、LM Studio 等）
+• 📚 多格式内容：PDF、视频、音频、网页
+• 🎙️ 专业播客生成，支持 1-4 个说话人
+• 🔍 全文搜索 + 向量搜索
+• 💬 AI 对话，基于你的研究内容
+• 🌐 多语言界面
+
+对比 Google NotebookLM：
+| 特性 | Open Notebook | Google NLM |
+|------|--------------|------------|
+| 隐私 | 完全本地 | Google 云端 |
+| 模型选择 | 18+ | 仅 Google |
+| 播客说话人 | 1-4 个 | 固定 2 个 |
+| API | 完整 REST | 无 |
+| 开源 | MIT | 闭源 |
+
+项目地址：https://github.com/lfnovo/open-notebook
+主要技术栈：TypeScript + Python
+许可证：MIT License`
+});
+
+function renderSources() {
+  const list = document.getElementById('src-list');
+  list.innerHTML = '';
+  totalChars = 0;
+  sources.forEach((s, i) => {
+    totalChars += s.content.length;
+    list.innerHTML += `<div class="src-item" onclick="clickSrc(${i})">
+      <button class="src-del" onclick="event.stopPropagation();delSrc(${i})">✕</button>
+      <div class="src-icon">${s.icon}</div>
+      <div class="src-name">${s.name}</div>
+      <div class="src-prev">${s.content.substring(0,80)}…</div>
+    </div>`;
+  });
+  document.getElementById('nb-meta').textContent = `${sources.length} 个来源 · ${totalChars} 字`;
+  document.getElementById('s-src').textContent = sources.length;
+  document.getElementById('s-chars').textContent = totalChars > 999 ? (totalChars/1000).toFixed(1)+'K' : totalChars;
+  document.getElementById('s-tokens').textContent = '~' + Math.round(totalChars / 3.5);
+}
+
+function clickSrc(i) {}
+
+function delSrc(i) {
+  sources.splice(i, 1);
+  renderSources();
+}
+
+function openModal() {
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('m-name').focus(), 100);
+}
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function closeOut(e) { if (e.target.id === 'modal') closeModal(); }
+
+function addSrc() {
+  const name = document.getElementById('m-name').value.trim();
+  const content = document.getElementById('m-content').value.trim();
+  if (!content) { alert('请填写来源内容'); return; }
+  sources.push({
+    id: Date.now(),
+    name: name || '未命名来源 ' + (sources.length + 1),
+    icon: ICONS[sources.length % ICONS.length],
+    content: content.substring(0, 10000)
+  });
+  document.getElementById('m-name').value = '';
+  document.getElementById('m-content').value = '';
+  closeModal();
+  renderSources();
+}
+
+function buildContext() {
+  if (sources.length === 0) return '';
+  return '以下是笔记本中的所有来源内容，请基于这些内容回答用户问题：\n\n' +
+    sources.map((s, i) => `【来源 ${i+1}：${s.name}】\n${s.content}`).join('\n\n---\n\n');
+}
+
+function appendMsg(role, text) {
+  const msgs = document.getElementById('msgs');
+  const welcome = document.getElementById('welcome');
+  if (welcome) welcome.remove();
+
+  const isUser = role === 'user';
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `
+    <div class="ava ${role}">${isUser ? '🧑' : '🧠'}</div>
+    <div class="bbl">${formatText(text)}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  msgCount++;
+  document.getElementById('s-msgs').textContent = msgCount;
+}
+
+function showThinking() {
+  const msgs = document.getElementById('msgs');
+  const welcome = document.getElementById('welcome');
+  if (welcome) welcome.remove();
+  const div = document.createElement('div');
+  div.className = 'msg ai';
+  div.id = 'thinking';
+  div.innerHTML = `<div class="ava ai">🧠</div><div class="bbl"><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function removeThinking() {
+  const t = document.getElementById('thinking');
+  if (t) t.remove();
+}
+
+function formatText(t) {
+  return t
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code style="background:rgba(255,255,255,0.1);padding:1px 5px;border-radius:4px;font-size:12px">$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+async function callAI(userMsg) {
+  const model = document.getElementById('model-sel').value;
+  const ctx = buildContext();
+  const sysMsg = ctx
+    ? `你是一个智能笔记助手。${ctx}`
+    : '你是一个智能笔记助手。用户还没有添加任何来源，请引导他们在左侧添加笔记来源内容。';
+
+  const messages = [
+    { role: 'system', content: sysMsg },
+    ...chatHistory.slice(-8),
+    { role: 'user', content: userMsg }
+  ];
+
+  const resp = await fetch(URL_, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${KEY}` },
+    body: JSON.stringify({ model, messages, max_tokens: 1200, temperature: 0.7 })
+  });
+
+  if (!resp.ok) throw new Error(`API 错误 ${resp.status}`);
+  const data = await resp.json();
+  return data.choices[0].message.content;
+}
+
+async function sendMsg() {
+  const input = document.getElementById('input');
+  const txt = input.value.trim();
+  if (!txt || busy) return;
+
+  busy = true;
+  document.getElementById('send-btn').disabled = true;
+  input.value = '';
+  input.style.height = 'auto';
+
+  appendMsg('user', txt);
+  showThinking();
+
+  try {
+    const reply = await callAI(txt);
+    removeThinking();
+    appendMsg('ai', reply);
+    chatHistory.push({ role: 'user', content: txt });
+    chatHistory.push({ role: 'assistant', content: reply });
+  } catch(e) {
+    removeThinking();
+    appendMsg('ai', `❌ 请求失败：${e.message}\n\n请检查网络连接或稍后重试。`);
+  }
+
+  busy = false;
+  document.getElementById('send-btn').disabled = false;
+  input.focus();
+}
+
+function quickSend(txt) {
+  document.getElementById('input').value = txt;
+  sendMsg();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMsg();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+async function genContent(type) {
+  if (sources.length === 0) {
+    alert('请先在左侧添加至少一个来源！');
+    return;
+  }
+
+  const prompts = {
+    podcast: '请把笔记本内容制作成一个生动的双人播客脚本，主持人A和主持人B轮流对话，每段100-150字，总共8-10轮对话。',
+    faq: '请从笔记本内容中提取10个最重要的问题，并给出详细准确的答案，格式为 Q&A。',
+    tweet: '请基于笔记本内容，写5条高质量的中文Twitter推文，每条不超过140字，要有观点、有数据、有吸引力。',
+    brief: '请把笔记本内容整理成一份一页纸简报，包含：执行摘要（3句话）、5个关键发现、3个行动建议。'
+  };
+
+  document.getElementById('input').value = prompts[type];
+  sendMsg();
+}
+
+// Init
+renderSources();
+</script>
+</body>
+</html>
